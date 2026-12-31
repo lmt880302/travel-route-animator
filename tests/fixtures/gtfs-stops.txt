@@ -1,0 +1,5 @@
+stop_id,stop_name,stop_lat,stop_lon
+CEN,"Central, Hong Kong",22.2819,114.1588
+ADM,Admiralty,22.2796,114.1647
+WAC,Wan Chai,22.2770,114.1733
+CAB,Causeway Bay,22.2800,114.1850

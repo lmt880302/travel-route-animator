@@ -1,0 +1,3 @@
+route_id,service_id,trip_id,trip_headsign,direction_id,shape_id
+ISL,WEEKDAY,ISL_T1,Chai Wan,0,ISL_SHAPE
+ISL,WEEKDAY,ISL_T2,Central,1,ISL_SHAPE

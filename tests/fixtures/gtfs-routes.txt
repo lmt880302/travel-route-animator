@@ -1,0 +1,2 @@
+route_id,route_short_name,route_long_name,route_type,route_color
+ISL,Island Line,"Island Line, Central to Chai Wan",1,007DC5
