@@ -287,7 +287,10 @@
   /* ---------------- DOM refs ---------------- */
   var els = {};
   ['journeyTitle', 'journeySummary', 'saveState', 'segmentList', 'emptySegments',
-   'addSegmentBtn', 'presetHk', 'presetTpeHk', 'presetStatus', 'editorHint',
+   'addSegmentBtn', 'presetTpeVie', 'presetHk', 'presetTpeHk', 'presetStatus', 'editorHint',
+   'templateChips', 'quickFrom', 'quickTo', 'quickFromResults', 'quickToResults',
+   'quickFromChips', 'quickToChips', 'quickSwapBtn', 'quickModeGrid', 'paceGroup',
+   'quickGenerateBtn', 'quickStatus', 'editorModeGrid', 'colorSwatches', 'editorPaceGroup',
    'estimatedBanner', 'manualEditBtn', 'manualEditBtn2', 'editorForm', 'modeSelect',
    'fromName', 'toName', 'fromLat', 'fromLng', 'toLat', 'toLng', 'fromResults', 'toResults',
    'pickFromBtn', 'pickToBtn', 'swapBtn', 'segmentColor', 'segmentDuration', 'vehicleStyle',
@@ -452,6 +455,9 @@
      els.pickFromBtn, els.pickToBtn, els.swapBtn, els.segmentColor, els.segmentDuration,
      els.vehicleStyle, els.fetchRouteBtn, els.manualEditBtn2].forEach(function (el) { el.disabled = disabled; });
     if (!seg) {
+      if (els.editorModeGrid) els.editorModeGrid.innerHTML = '';
+      if (els.colorSwatches) els.colorSwatches.innerHTML = '';
+      if (els.editorPaceGroup) els.editorPaceGroup.innerHTML = '';
       els.editorHint.textContent = '未選取路段';
       els.estimatedBanner.hidden = true;
       els.editorWarnings.innerHTML = '';
@@ -469,6 +475,30 @@
     els.segmentColor.value = seg.color || modeById(seg.mode).defaultColor;
     setIfNotFocused(els.segmentDuration, Math.round(num(seg.durationSec, 6)));
     els.vehicleStyle.value = seg.vehicleStyle || 'auto';
+    renderModeGrid(els.editorModeGrid, seg.mode, function (modeId) {
+      els.modeSelect.value = modeId;
+      els.modeSelect.dispatchEvent(new Event('change'));
+    });
+    var swatches = ['#38bdf8', '#e74c3c', '#f39c12', '#27ae60', '#8e44ad', '#16a085', '#f1c40f', '#ecf0f1'];
+    els.colorSwatches.innerHTML = swatches.map(function (c) {
+      return '<button type="button" class="swatch' +
+        ((seg.color || '').toLowerCase() === c ? ' is-active' : '') +
+        '" data-color="' + c + '" style="background:' + c + '" aria-label="顏色 ' + c + '"></button>';
+    }).join('');
+    Array.prototype.forEach.call(els.colorSwatches.querySelectorAll('[data-color]'), function (btn) {
+      btn.addEventListener('click', function () {
+        seg.color = btn.getAttribute('data-color');
+        els.segmentColor.value = seg.color;
+        commit();
+      });
+    });
+    var activePace = PACE_OPTIONS.filter(function (p) {
+      return paceSeconds(seg.mode, p.id) === Math.round(num(seg.durationSec));
+    })[0];
+    renderPaceGroup(els.editorPaceGroup, activePace ? activePace.id : '', function (paceId) {
+      seg.durationSec = paceSeconds(seg.mode, paceId);
+      commit();
+    });
     els.estimatedBanner.hidden = normalizeStatus(seg.dataStatus) !== 'estimated';
     var warnings = seg.warnings || [];
     els.editorWarnings.innerHTML = warnings.length
@@ -677,7 +707,7 @@
       ctx.fillStyle = 'rgba(147,164,184,0.9)';
       ctx.font = '500 ' + Math.max(15, w / 70) + 'px "PingFang TC","Noto Sans TC",sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('載入範例旅程 或新增路段開始', w / 2, h / 2);
+      ctx.fillText('選好出發地與目的地 點生成動畫開始', w / 2, h / 2);
       ctx.textAlign = 'left';
     }
   }
@@ -943,13 +973,266 @@
       : '取得路線';
   }
 
+
+  /* ---------------- quick create ---------------- */
+  /* Simple line icons drawn as SVG (no emoji). */
+  var MODE_SVG = {
+    airplane: '<path d="M3 12l18-7-6 14-3.5-5.5L6 15l-1-4z"/><path d="M11.5 13.5L21 5"/>',
+    subway: '<rect x="6" y="4" width="12" height="13" rx="3"/><path d="M6 11h12M9 20l-2 2M15 20l2 2"/><circle cx="9.5" cy="14" r=".6"/><circle cx="14.5" cy="14" r=".6"/>',
+    train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="13.5" r=".6"/><circle cx="15" cy="13.5" r=".6"/>',
+    highspeed: '<path d="M4 17c6 0 12-4 14-10l2-3v13"/><path d="M3 21h18M7 13H3M9 9H5"/>',
+    ferry: '<path d="M4 15h16l-2.5 5h-11z"/><path d="M7 15v-4h7l3 4M10 11V7h4"/>',
+    tram: '<rect x="6" y="7" width="12" height="10" rx="2"/><path d="M12 7L8 3h8M6 12h12M8 21l1.5-4M16 21l-1.5-4"/>',
+    bus: '<rect x="5" y="4" width="14" height="14" rx="2"/><path d="M5 11h14"/><circle cx="8.5" cy="19.5" r="1.6"/><circle cx="15.5" cy="19.5" r="1.6"/>',
+    car: '<path d="M4 16l1.5-6A2 2 0 0 1 7.4 8.5h9.2A2 2 0 0 1 18.5 10L20 16"/><path d="M3 16h18v4h-2.5M3 20h2.5"/><circle cx="7.5" cy="18" r="1.4"/><circle cx="16.5" cy="18" r="1.4"/>',
+    taxi: '<path d="M4 16l1.5-6A2 2 0 0 1 7.4 8.5h9.2A2 2 0 0 1 18.5 10L20 16"/><path d="M9.5 5.5h5v3h-5zM3 16h18v4h-2.5M3 20h2.5"/><circle cx="7.5" cy="18" r="1.4"/><circle cx="16.5" cy="18" r="1.4"/>',
+    walking: '<circle cx="13" cy="4" r="1.8"/><path d="M12 7l-2.5 5L7 15M9.5 12l3 2 1 6M12.5 14L10 20M12 7l3 3 3 1"/>',
+    bicycle: '<circle cx="6" cy="17" r="3.5"/><circle cx="18" cy="17" r="3.5"/><path d="M6 17l4-7h5l3 7M10 10L8.5 6H6M15 10l-1.5-4H16"/>',
+    cablecar: '<path d="M2 5l20-2M12 4v4"/><rect x="7" y="8" width="10" height="9" rx="2"/><path d="M7 12.5h10"/>'
+  };
+  function modeSvg(id) {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+      (MODE_SVG[id] || '<circle cx="12" cy="12" r="7"/>') + '</svg>';
+  }
+  var QUICK_PLACES = [
+    { name: '桃園國際機場 TPE', short: '台北 TPE', lat: 25.0797, lng: 121.2342 },
+    { name: '維也納國際機場 VIE', short: '維也納 VIE', lat: 48.1103, lng: 16.5697 },
+    { name: '香港國際機場 HKG', short: '香港 HKG', lat: 22.3080, lng: 114.9185 },
+    { name: 'Wien Mitte 維也納市中心', short: 'Wien Mitte', lat: 48.2064, lng: 16.3847 },
+    { name: 'Stephansplatz 聖史蒂芬廣場', short: 'Stephansplatz', lat: 48.2082, lng: 16.3738 }
+  ];
+  var quick = {
+    template: 'airportCity',
+    mode: 'airplane',
+    pace: 'standard',
+    from: Object.assign({}, QUICK_PLACES[0]),
+    to: Object.assign({}, QUICK_PLACES[1])
+  };
+  var PACE_OPTIONS = [
+    { id: 'fast', label: '快' }, { id: 'standard', label: '標準' }, { id: 'slow', label: '慢' }
+  ];
+  function paceSeconds(modeId, paceId) {
+    if (TRA.segments && isFn(TRA.segments.paceDuration)) {
+      return TRA.segments.paceDuration(modeId, paceId);
+    }
+    var factor = paceId === 'fast' ? 0.6 : (paceId === 'slow' ? 1.6 : 1);
+    return Math.max(2, Math.round(modeById(modeId).defaultDurationSec * factor));
+  }
+  function renderModeGrid(el, activeId, onPick) {
+    if (!el) return;
+    el.innerHTML = MODES.map(function (m) {
+      return '<button type="button" class="mode-btn' + (m.id === activeId ? ' is-active' : '') +
+        '" data-mode="' + esc(m.id) + '" aria-pressed="' + (m.id === activeId) + '">' +
+        modeSvg(m.id) + '<span>' + esc(m.label) + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-mode]'), function (btn) {
+      btn.addEventListener('click', function () { onPick(btn.getAttribute('data-mode')); });
+    });
+  }
+  function renderPaceGroup(el, activeId, onPick) {
+    if (!el) return;
+    el.innerHTML = PACE_OPTIONS.map(function (p) {
+      return '<button type="button" class="' + (p.id === activeId ? 'is-active' : '') +
+        '" data-pace="' + p.id + '" aria-pressed="' + (p.id === activeId) + '">' + p.label + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-pace]'), function (btn) {
+      btn.addEventListener('click', function () { onPick(btn.getAttribute('data-pace')); });
+    });
+  }
+  function renderQuick() {
+    var templates = (TRA.segments && TRA.segments.TEMPLATES) || [
+      { id: 'flight', label: '直飛旅程', hint: '飛機一段完成' },
+      { id: 'airportCity', label: '機場到市區', hint: '飛機 火車 步行' },
+      { id: 'cityWalk', label: '城市散步', hint: '步行一段完成' },
+      { id: 'custom', label: '自選交通', hint: '自己挑一種' }
+    ];
+    els.templateChips.innerHTML = templates.map(function (t) {
+      return '<button type="button" class="chip' + (t.id === quick.template ? ' is-active' : '') +
+        '" data-template="' + esc(t.id) + '">' + esc(t.label) +
+        (t.hint ? '<small>' + esc(t.hint) + '</small>' : '') + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(els.templateChips.querySelectorAll('[data-template]'), function (btn) {
+      btn.addEventListener('click', function () {
+        quick.template = btn.getAttribute('data-template');
+        if (quick.template === 'flight' || quick.template === 'airportCity') quick.mode = 'airplane';
+        if (quick.template === 'cityWalk') quick.mode = 'walking';
+        renderQuick();
+      });
+    });
+    [['quickFromChips', 'from'], ['quickToChips', 'to']].forEach(function (cfg) {
+      els[cfg[0]].innerHTML = QUICK_PLACES.map(function (p, i) {
+        var active = quick[cfg[1]] && Math.abs(quick[cfg[1]].lat - p.lat) < 1e-6 &&
+          Math.abs(quick[cfg[1]].lng - p.lng) < 1e-6;
+        return '<button type="button" class="chip' + (active ? ' is-active' : '') +
+          '" data-place="' + i + '">' + esc(p.short) + '</button>';
+      }).join('');
+      Array.prototype.forEach.call(els[cfg[0]].querySelectorAll('[data-place]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var p = QUICK_PLACES[Number(btn.getAttribute('data-place'))];
+          quick[cfg[1]] = { name: p.name, lat: p.lat, lng: p.lng };
+          els[cfg[1] === 'from' ? 'quickFrom' : 'quickTo'].value = p.name;
+          renderQuick();
+        });
+      });
+    });
+    renderModeGrid(els.quickModeGrid, quick.mode, function (modeId) {
+      quick.mode = modeId;
+      quick.template = 'custom';
+      renderQuick();
+    });
+    renderPaceGroup(els.paceGroup, quick.pace, function (paceId) {
+      quick.pace = paceId;
+      renderQuick();
+    });
+  }
+  function bindQuickGeocode(input, resultsEl, key) {
+    var token = 0;
+    var search = debounce(function () {
+      var q = input.value.trim();
+      var my = ++token;
+      if (q.length < 2) { resultsEl.hidden = true; return; }
+      if (!TRA.routing || !isFn(TRA.routing.geocode)) {
+        resultsEl.innerHTML = '<div class="result-empty">搜尋暫時無法使用 請改點上方地點</div>';
+        resultsEl.hidden = false;
+        return;
+      }
+      resultsEl.innerHTML = '<div class="result-empty">搜尋中…</div>';
+      resultsEl.hidden = false;
+      Promise.resolve()
+        .then(function () { return TRA.routing.geocode(q); })
+        .then(function (results) {
+          if (my !== token) return;
+          var list = (Array.isArray(results) ? results : []).map(function (r) {
+            var p = pointOf(r);
+            if (!p) return null;
+            return { name: r.name || r.displayName || r.display_name || p.name || q, lat: p.lat, lng: p.lng };
+          }).filter(Boolean);
+          if (!list.length) {
+            resultsEl.innerHTML = '<div class="result-empty">找不到相符地點</div>';
+            return;
+          }
+          resultsEl.innerHTML = list.map(function (r, i) {
+            return '<button type="button" data-idx="' + i + '">' + esc(r.name) + '</button>';
+          }).join('');
+          Array.prototype.forEach.call(resultsEl.querySelectorAll('button'), function (btn) {
+            btn.addEventListener('click', function () {
+              var r = list[Number(btn.getAttribute('data-idx'))];
+              if (!r) return;
+              quick[key] = { name: r.name, lat: r.lat, lng: r.lng };
+              input.value = r.name;
+              resultsEl.hidden = true;
+              renderQuick();
+            });
+          });
+        })
+        .catch(function () {
+          if (my !== token) return;
+          resultsEl.innerHTML = '<div class="result-empty">搜尋失敗 請稍後再試</div>';
+        });
+    }, 450);
+    input.addEventListener('input', search);
+  }
+  function generateQuick() {
+    if (state.fetching) return;
+    if (!quick.from || !quick.to) {
+      setStatus(els.quickStatus, '請先選出發地與目的地', 'error');
+      return;
+    }
+    exitWaypointEdit(false);
+    cancelPick();
+    var journey = null;
+    if (TRA.segments && isFn(TRA.segments.buildQuickJourney)) {
+      try {
+        journey = TRA.segments.buildQuickJourney({
+          from: quick.from, to: quick.to, mode: quick.mode,
+          template: quick.template, pace: quick.pace
+        });
+      } catch (e) { journey = null; }
+    }
+    if (!journey || !journey.segments || !journey.segments.length) {
+      var m = modeById(quick.mode);
+      journey = makeJourney(quick.from.name + ' → ' + quick.to.name, [makeSegment({
+        mode: quick.mode, from: quick.from, to: quick.to,
+        durationSec: paceSeconds(quick.mode, quick.pace),
+        color: m.defaultColor, vehicleStyle: 'auto',
+        dataStatus: 'estimated', geometry: []
+      })]);
+    }
+    state.journey = makeJourney(journey.title, journey.segments);
+    var segments = state.journey.segments;
+    state.selectedId = segments.length ? segments[0].id : null;
+    state.timeSec = 0;
+    setPlaying(false);
+    commit();
+    els.quickGenerateBtn.disabled = true;
+    els.quickGenerateBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span>生成中…';
+    var chain = Promise.resolve();
+    segments.forEach(function (seg, i) {
+      chain = chain.then(function () {
+        setStatus(els.quickStatus, '取得路線中 ' + (i + 1) + ' / ' + segments.length +
+          ' ' + modeById(seg.mode).label);
+        return fetchRoute(seg).then(function () { commit(); });
+      });
+    });
+    chain.then(function () {
+      var estimated = segments.filter(function (seg) {
+        return normalizeStatus(seg.dataStatus) === 'estimated';
+      }).length;
+      setStatus(els.quickStatus, estimated
+        ? '動畫已生成 其中 ' + estimated + ' 段為估計路線 可在進階客製化調整'
+        : '動畫已生成 全部為已驗證路線', estimated ? '' : 'ok');
+      state.timeSec = 0;
+      setPlaying(true);
+    }).catch(function () {
+      setStatus(els.quickStatus, '生成時發生問題 已保留估計路線', 'error');
+    }).then(function () {
+      els.quickGenerateBtn.disabled = false;
+      els.quickGenerateBtn.textContent = '生成動畫';
+      commit();
+    });
+  }
+  function bindQuickCreate() {
+    els.quickFrom.value = quick.from.name;
+    els.quickTo.value = quick.to.name;
+    renderQuick();
+    bindQuickGeocode(els.quickFrom, els.quickFromResults, 'from');
+    bindQuickGeocode(els.quickTo, els.quickToResults, 'to');
+    document.addEventListener('click', function (ev) {
+      if (!ev.target.closest('.search-wrap')) {
+        els.quickFromResults.hidden = true;
+        els.quickToResults.hidden = true;
+      }
+    });
+    els.quickSwapBtn.addEventListener('click', function () {
+      var tmp = quick.from; quick.from = quick.to; quick.to = tmp;
+      els.quickFrom.value = quick.from.name;
+      els.quickTo.value = quick.to.name;
+      renderQuick();
+    });
+    els.quickGenerateBtn.addEventListener('click', generateQuick);
+  }
+
   /* ---------------- presets ---------------- */
-  var PRESETS = {
+  var PRESETS = (TRA.segments && TRA.segments.PRESETS) || {
+    tpeVie: {
+      title: '台北到維也納 TPE → VIE',
+      segments: [
+        { mode: 'airplane',
+          from: { name: '桃園國際機場 TPE', lat: 25.0797, lng: 121.2342 },
+          to: { name: '維也納國際機場 VIE', lat: 48.1103, lng: 16.5697 } },
+        { mode: 'train', lineName: 'CAT / S-Bahn',
+          from: { name: '維也納國際機場 VIE', lat: 48.1103, lng: 16.5697 },
+          to: { name: 'Wien Mitte 維也納市中心', lat: 48.2064, lng: 16.3847 } },
+        { mode: 'walking',
+          from: { name: 'Wien Mitte 維也納市中心', lat: 48.2064, lng: 16.3847 },
+          to: { name: 'Stephansplatz 聖史蒂芬廣場', lat: 48.2082, lng: 16.3738 } }
+      ]
+    },
     hk: {
       title: '香港機場到酒店',
       segments: [
         { mode: 'subway', lineName: 'Airport Express',
-          from: { name: '香港國際機場', lat: 22.3080, lng: 114.9185 },
+          from: { name: '香港國際機場 HKG', lat: 22.3080, lng: 114.9185 },
           to: { name: '香港站', lat: 22.2849, lng: 114.1588 } },
         { mode: 'subway',
           from: { name: '香港站', lat: 22.2849, lng: 114.1588 },
@@ -963,14 +1246,18 @@
       title: '桃園機場到香港',
       segments: [
         { mode: 'airplane',
-          from: { name: '桃園國際機場', lat: 25.0797, lng: 121.2342 },
-          to: { name: '香港國際機場', lat: 22.3080, lng: 114.9185 } },
+          from: { name: '桃園國際機場 TPE', lat: 25.0797, lng: 121.2342 },
+          to: { name: '香港國際機場 HKG', lat: 22.3080, lng: 114.9185 } },
         { mode: 'bus',
-          from: { name: '香港國際機場', lat: 22.3080, lng: 114.9185 },
+          from: { name: '香港國際機場 HKG', lat: 22.3080, lng: 114.9185 },
           to: { name: '尖沙咀酒店', lat: 22.2976, lng: 114.1722 } }
       ]
     }
   };
+  var DEFAULT_PRESET_KEY = (TRA.segments && TRA.segments.DEFAULT_PRESET_KEY) || 'tpeVie';
+  function presetButtons() {
+    return [els.presetTpeVie, els.presetHk, els.presetTpeHk].filter(Boolean);
+  }
   function loadPreset(key) {
     var preset = PRESETS[key];
     if (!preset || state.fetching) return;
@@ -993,7 +1280,7 @@
     commit();
 
     setFetchLoading(true, '載入範例中…');
-    els.presetHk.disabled = els.presetTpeHk.disabled = true;
+    presetButtons().forEach(function (b) { b.disabled = true; });
     var chain = Promise.resolve();
     segments.forEach(function (seg, i) {
       chain = chain.then(function () {
@@ -1012,11 +1299,13 @@
           ? '範例已載入 其中 ' + estimated + ' 段為估計路線 可手動調整'
           : '範例已載入 全部為已驗證路線',
         estimated ? '' : 'ok');
+      state.timeSec = 0;
+      setPlaying(true);
     }).catch(function () {
       setStatus(els.presetStatus, '範例載入時發生問題 已保留估計路線', 'error');
     }).then(function () {
       setFetchLoading(false);
-      els.presetHk.disabled = els.presetTpeHk.disabled = false;
+      presetButtons().forEach(function (b) { b.disabled = false; });
       commit();
     });
   }
@@ -1247,7 +1536,7 @@
     els.addSegmentBtn.addEventListener('click', function () {
       var last = state.journey.segments[state.journey.segments.length - 1];
       var from = last ? Object.assign({}, last.to)
-        : { name: '香港國際機場', lat: 22.3080, lng: 114.9185 };
+        : { name: '桃園國際機場 TPE', lat: 25.0797, lng: 121.2342 };
       var m = modeById('subway');
       var seg = makeSegment({
         mode: 'subway',
@@ -1793,21 +2082,28 @@
     els.panelToggle.addEventListener('click', function () {
       document.body.classList.toggle('panel-open');
     });
+    if (els.presetTpeVie) els.presetTpeVie.addEventListener('click', function () { loadPreset('tpeVie'); });
     els.presetHk.addEventListener('click', function () { loadPreset('hk'); });
     els.presetTpeHk.addEventListener('click', function () { loadPreset('tpeHk'); });
 
     var restored = loadAutosave();
+    if (restored && state.journey.title === '香港機場到酒店' &&
+        state.journey.segments.every(function (seg) {
+          return normalizeStatus(seg.dataStatus) === 'estimated';
+        })) {
+      restored = false; /* old untouched default preview: switch to TPE → VIE */
+    }
     if (!restored) {
-      /* First visit: seed the Hong Kong preset geometry as estimated so the
-         map is alive immediately, without firing network requests. */
-      var preset = PRESETS.hk;
+      /* First visit: seed the TPE → VIE preset as estimated so the map is
+         alive immediately, without firing network requests. */
+      var preset = PRESETS[DEFAULT_PRESET_KEY] || PRESETS.tpeVie;
       var segments = preset.segments.map(function (s) {
         var m = modeById(s.mode);
         var seg = makeSegment(Object.assign({}, s, {
           durationSec: m.defaultDurationSec, color: m.defaultColor,
           vehicleStyle: 'auto', dataStatus: 'estimated', geometry: []
         }));
-        markEstimated(seg, '範例預覽 點香港機場到酒店可取得真實路線');
+        markEstimated(seg, '範例預覽 點生成動畫可取得真實路線');
         return seg;
       });
       state.journey = makeJourney(preset.title, segments);
@@ -1815,6 +2111,7 @@
     state.journey.segments = state.journey.segments.map(function (s) { return normalizeSegment(s); });
     state.selectedId = state.journey.segments.length ? state.journey.segments[0].id : null;
 
+    bindQuickCreate();
     bindSegmentList();
     bindEditor();
     bindMap();

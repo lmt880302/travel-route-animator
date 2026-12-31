@@ -257,6 +257,106 @@
     return null; // unreachable
   }
 
+  /* ---------------- Places, presets, quick create ---------------- */
+  var PLACES = {
+    tpe: { code: 'TPE', name: '桃園國際機場 TPE', short: '台北 TPE', lat: 25.0797, lng: 121.2342 },
+    vie: { code: 'VIE', name: '維也納國際機場 VIE', short: '維也納 VIE', lat: 48.1103, lng: 16.5697 },
+    wienMitte: { code: '', name: 'Wien Mitte 維也納市中心', short: 'Wien Mitte', lat: 48.2064, lng: 16.3847 },
+    stephansplatz: { code: '', name: 'Stephansplatz 聖史蒂芬廣場', short: 'Stephansplatz', lat: 48.2082, lng: 16.3738 },
+    hkg: { code: 'HKG', name: '香港國際機場 HKG', short: '香港 HKG', lat: 22.3080, lng: 114.9185 },
+    hongKongStation: { code: '', name: '香港站', short: '香港站', lat: 22.2849, lng: 114.1588 },
+    centralStation: { code: '', name: '中環站', short: '中環站', lat: 22.2819, lng: 114.1580 },
+    hkHotel: { code: '', name: '文華東方酒店', short: '酒店', lat: 22.2823, lng: 114.1596 },
+    tstHotel: { code: '', name: '尖沙咀酒店', short: '尖沙咀酒店', lat: 22.2976, lng: 114.1722 }
+  };
+  function place(p) { return { name: p.name, lat: p.lat, lng: p.lng }; }
+
+  var PRESETS = {
+    tpeVie: {
+      title: '台北到維也納 TPE → VIE',
+      segments: [
+        { mode: 'airplane', from: place(PLACES.tpe), to: place(PLACES.vie) },
+        { mode: 'train', lineName: 'CAT / S-Bahn', from: place(PLACES.vie), to: place(PLACES.wienMitte) },
+        { mode: 'walking', from: place(PLACES.wienMitte), to: place(PLACES.stephansplatz) }
+      ]
+    },
+    hk: {
+      title: '香港機場到酒店',
+      segments: [
+        { mode: 'subway', lineName: 'Airport Express', from: place(PLACES.hkg), to: place(PLACES.hongKongStation) },
+        { mode: 'subway', from: place(PLACES.hongKongStation), to: place(PLACES.centralStation) },
+        { mode: 'walking', from: place(PLACES.centralStation), to: place(PLACES.hkHotel) }
+      ]
+    },
+    tpeHk: {
+      title: '桃園機場到香港',
+      segments: [
+        { mode: 'airplane', from: place(PLACES.tpe), to: place(PLACES.hkg) },
+        { mode: 'bus', from: place(PLACES.hkg), to: place(PLACES.tstHotel) }
+      ]
+    }
+  };
+  var DEFAULT_PRESET_KEY = 'tpeVie';
+
+  /* Pace choices scale every segment duration. */
+  var PACES = {
+    fast: { id: 'fast', label: '快', factor: 0.6 },
+    standard: { id: 'standard', label: '標準', factor: 1 },
+    slow: { id: 'slow', label: '慢', factor: 1.6 }
+  };
+  function paceDuration(modeId, paceId) {
+    var base = getMode(modeId).defaultDurationSec;
+    var factor = (PACES[paceId] || PACES.standard).factor;
+    return Math.max(2, Math.round(base * factor));
+  }
+
+  var TEMPLATES = [
+    { id: 'flight', label: '直飛旅程', hint: '飛機一段完成', modes: ['airplane'] },
+    { id: 'airportCity', label: '機場到市區', hint: '飛機 火車 步行', modes: ['airplane', 'train', 'walking'] },
+    { id: 'cityWalk', label: '城市散步', hint: '步行一段完成', modes: ['walking'] },
+    { id: 'custom', label: '自選交通', hint: '自己挑一種', modes: null }
+  ];
+
+  /* One-click journey: sensible colors/durations filled in, geometry starts
+     estimated until real routing resolves it (never labelled verified). */
+  function buildQuickJourney(opts) {
+    opts = opts || {};
+    var from = normPlace(opts.from) || place(PLACES.tpe);
+    var to = normPlace(opts.to) || place(PLACES.vie);
+    var pace = PACES[opts.pace] ? opts.pace : 'standard';
+    var template = TEMPLATES.filter(function (t) { return t.id === opts.template; })[0];
+    var modes;
+    if (template && template.modes && template.id === 'airportCity') {
+      /* Flight to destination airport, then rail + walk into its city when the
+         destination is a known airport; otherwise a single flight segment. */
+      var city = null;
+      if (Math.abs(to.lat - PLACES.vie.lat) < 0.01 && Math.abs(to.lng - PLACES.vie.lng) < 0.01) {
+        city = [PLACES.wienMitte, PLACES.stephansplatz];
+      } else if (Math.abs(to.lat - PLACES.hkg.lat) < 0.01 && Math.abs(to.lng - PLACES.hkg.lng) < 0.01) {
+        city = [PLACES.hongKongStation, PLACES.hkHotel];
+      }
+      modes = city
+        ? [{ mode: 'airplane', from: from, to: to },
+           { mode: 'train', from: to, to: place(city[0]) },
+           { mode: 'walking', from: place(city[0]), to: place(city[1]) }]
+        : [{ mode: 'airplane', from: from, to: to }];
+    } else if (template && template.modes) {
+      modes = [{ mode: template.modes[0], from: from, to: to }];
+    } else {
+      modes = [{ mode: MODES[opts.mode] ? opts.mode : 'airplane', from: from, to: to }];
+    }
+    var segments = modes.map(function (s) {
+      return createSegment({
+        mode: s.mode, from: s.from, to: s.to,
+        color: getMode(s.mode).defaultColor,
+        durationSec: paceDuration(s.mode, pace),
+        dataStatus: 'estimated', geometry: []
+      });
+    });
+    var title = opts.title || ((from.name || '出發地') + ' → ' + (to.name || '目的地'));
+    return createJourney({ title: title, segments: segments });
+  }
+
   /* ---------------- Serialize ---------------- */
   function serialize(journey) {
     return JSON.stringify({
@@ -324,6 +424,13 @@
     serialize: serialize,
     deserialize: deserialize,
     applyManualWaypoints: applyManualWaypoints,
+    PLACES: PLACES,
+    PRESETS: PRESETS,
+    DEFAULT_PRESET_KEY: DEFAULT_PRESET_KEY,
+    PACES: PACES,
+    paceDuration: paceDuration,
+    TEMPLATES: TEMPLATES,
+    buildQuickJourney: buildQuickJourney,
     estimatedGeometry: estimatedGeometry,
     catmullRom: catmullRom,
     uid: uid

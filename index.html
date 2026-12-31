@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>交通路線動畫</title>
 <meta name="description" content="多模式交通路線動畫工具 支援飛機 地鐵 火車 巴士 步行等路線播放與影片匯出">
-<link rel="stylesheet" href="assets/css/styles.css">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231b">
 </head>
 <body>
 <header class="topbar">
@@ -39,11 +39,51 @@
       </div>
     </section>
 
+    <section class="panel-section quick-section">
+      <div class="section-head"><h2>快速生成</h2></div>
+      <div id="templateChips" class="chip-row" role="group" aria-label="旅程範本"></div>
+      <label class="field">
+        <span>出發地</span>
+        <div class="search-wrap">
+          <input id="quickFrom" class="text-input" type="text" placeholder="搜尋城市或機場" autocomplete="off">
+          <div id="quickFromResults" class="search-results" hidden></div>
+        </div>
+      </label>
+      <div id="quickFromChips" class="chip-row chip-row-small"></div>
+      <div class="swap-row">
+        <button id="quickSwapBtn" class="btn btn-small btn-ghost" type="button" title="交換出發地與目的地">⇅ 交換</button>
+      </div>
+      <label class="field">
+        <span>目的地</span>
+        <div class="search-wrap">
+          <input id="quickTo" class="text-input" type="text" placeholder="搜尋城市或機場" autocomplete="off">
+          <div id="quickToResults" class="search-results" hidden></div>
+        </div>
+      </label>
+      <div id="quickToChips" class="chip-row chip-row-small"></div>
+      <div class="field">
+        <span>交通方式</span>
+        <div id="quickModeGrid" class="mode-grid" role="group" aria-label="交通方式"></div>
+      </div>
+      <div class="field">
+        <span>動畫速度</span>
+        <div id="paceGroup" class="segmented" role="group" aria-label="動畫速度"></div>
+      </div>
+      <button id="quickGenerateBtn" class="btn btn-primary btn-generate" type="button">生成動畫</button>
+      <p id="quickStatus" class="status-text" role="status" aria-live="polite"></p>
+    </section>
+
+    <details id="advancedPanel" class="advanced-panel">
+      <summary>進階客製化</summary>
     <section class="panel-section">
       <div class="section-head">
         <h2>範例旅程</h2>
       </div>
       <div class="preset-list">
+        <button id="presetTpeVie" class="btn btn-preset" type="button">
+          <strong>台北到維也納 TPE → VIE</strong>
+          <span>飛機 → 火車 → 步行</span>
+        </button>
         <button id="presetHk" class="btn btn-preset" type="button">
           <strong>香港機場到酒店</strong>
           <span>機場快綫 → 地鐵 → 步行</span>
@@ -77,10 +117,11 @@
       </div>
 
       <form id="editorForm" class="editor-form" autocomplete="off">
-        <label class="field">
+        <div class="field">
           <span>交通方式</span>
-          <select id="modeSelect" class="text-input"></select>
-        </label>
+          <div id="editorModeGrid" class="mode-grid mode-grid-compact" role="group" aria-label="交通方式"></div>
+          <select id="modeSelect" class="text-input" hidden aria-hidden="true" tabindex="-1"></select>
+        </div>
 
         <fieldset class="endpoint">
           <legend>起點</legend>
@@ -112,9 +153,17 @@
           <button id="pickToBtn" class="btn btn-small btn-ghost" type="button">在地圖點選終點</button>
         </fieldset>
 
-        <div class="coord-row">
-          <label class="field"><span>路線顏色</span><input id="segmentColor" class="color-input" type="color" value="#38bdf8"></label>
-          <label class="field"><span>動畫秒數</span><input id="segmentDuration" class="text-input" type="number" min="1" max="600" step="1" value="6"></label>
+        <div class="field">
+          <span>路線顏色</span>
+          <div id="colorSwatches" class="swatch-row" role="group" aria-label="路線顏色"></div>
+          <input id="segmentColor" class="color-input" type="color" value="#38bdf8" aria-label="自訂顏色">
+        </div>
+        <div class="field">
+          <span>動畫速度</span>
+          <div id="editorPaceGroup" class="segmented" role="group" aria-label="動畫速度"></div>
+          <label class="duration-custom">自訂秒數
+            <input id="segmentDuration" class="text-input" type="number" min="1" max="600" step="1" value="6">
+          </label>
         </div>
 
         <label class="field">
@@ -166,6 +215,8 @@
       <p class="help-text">旅程會自動儲存到此瀏覽器 localStorage 換裝置請用 JSON 匯出與匯入</p>
       <p id="ioStatus" class="status-text" role="status" aria-live="polite"></p>
     </section>
+
+    </details>
 
     <section class="panel-section help-section">
       <details>
@@ -270,13 +321,13 @@
 </div>
 
 <!-- Module load order is part of the contract: geo, segments, routing, gtfs, renderer, animation, export, app -->
-<script src="assets/js/geo.js"></script>
-<script src="assets/js/segments.js"></script>
-<script src="assets/js/routing.js"></script>
-<script src="assets/js/gtfs.js"></script>
-<script src="assets/js/renderer.js"></script>
-<script src="assets/js/animation.js"></script>
-<script src="assets/js/export.js"></script>
-<script src="assets/js/app.js"></script>
+<script src="assets/js/geo.js?v=20261231b"></script>
+<script src="assets/js/segments.js?v=20261231b"></script>
+<script src="assets/js/routing.js?v=20261231b"></script>
+<script src="assets/js/gtfs.js?v=20261231b"></script>
+<script src="assets/js/renderer.js?v=20261231b"></script>
+<script src="assets/js/animation.js?v=20261231b"></script>
+<script src="assets/js/export.js?v=20261231b"></script>
+<script src="assets/js/app.js?v=20261231b"></script>
 </body>
 </html>
